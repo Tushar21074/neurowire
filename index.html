@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NeuroWire — Interactive Neural Architecture</title>
+<style>
+  :root {
+    --bg: #000000;
+    --panel: rgba(12, 12, 12, 0.75);
+    --line: rgba(255, 255, 255, 0.15);
+    --green: #00ff66; /* GFP Green for Neurons */
+    --amber: #ffaa00; /* Sodium Influx */
+    --red: #ff3333;   /* Brand Accent / Danger */
+    --violet: #a370ff;
+    --text: #ffffff;
+    --muted: #9aa0a6;
+    --nav-bg: rgba(0, 0, 0, 0.85);
+  }
+  * { box-sizing: border-box; }
+  html, body { 
+    margin: 0; background: var(--bg); color: var(--text); 
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    scroll-behavior: smooth;
+  }
+  body { overflow-x: hidden; }
+  ::selection { background: var(--red); color: #fff; }
+
+  /* --- Web App Header --- */
+  header {
+    position: fixed; top: 0; left: 0; width: 100vw; height: 64px;
+    background: var(--nav-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--line); z-index: 100;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 40px;
+  }
+  .logo { font-weight: 800; font-size: 18px; letter-spacing: 1.5px; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .logo-icon { width: 14px; height: 14px; background: var(--red); border-radius: 50%; box-shadow: 0 0 16px var(--red); }
+  .logo .w { color: #ffffff; }
+  .logo .r { color: var(--red); }
+  
+  .nav-links { display: flex; gap: 32px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 1.5px; }
+  .nav-links a { color: var(--text); text-decoration: none; transition: color 0.3s; }
+  .nav-links a:hover { color: var(--red); }
+
+  /* --- 3D Stage (Full Screen) --- */
+  #stage {
+    position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+    background: #000000; z-index: 1;
+  }
+  canvas { display: block; }
+
+  /* --- Heads Up Display --- */
+  .hud {
+    position: absolute; left: 40px; bottom: 40px; width: 300px;
+    font-family: 'SF Mono', Consolas, monospace; font-size: 12px; color: var(--green);
+    letter-spacing: 0.5px; pointer-events: none; z-index: 50;
+    background: rgba(0, 0, 0, 0.7); border: 1px solid var(--line); border-radius: 12px; padding: 24px;
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    transition: opacity 0.4s;
+  }
+  .hud .row { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--line); padding: 12px 0; }
+  .hud .row:last-child { border-bottom: none; padding-bottom: 0; }
+  .hud .label { color: var(--muted); }
+  .hud .val { color: var(--green); font-weight: bold; }
+  .hud .val.warn { color: var(--red); }
+
+  .progress-rail { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 16px; z-index: 50; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: transparent; border: 1px solid var(--muted); transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+  .dot.active { background: var(--red); border-color: var(--red); box-shadow: 0 0 12px var(--red); transform: scale(1.5); }
+
+  .stage-title { position: absolute; left: 40px; top: 100px; font-size: 11px; color: var(--red); text-transform: uppercase; letter-spacing: 2px; z-index: 50; pointer-events: none; transition: opacity 0.4s; font-weight: 700; }
+  .stage-title b { display: block; font-size: 28px; color: #fff; text-transform: none; letter-spacing: -0.5px; margin-top: 8px; font-weight: 700; }
+
+  /* --- Interactive Slider & Legends --- */
+  .slider-container { margin-top: 24px; background: rgba(0,0,0,0.8); padding: 20px; border-radius: 12px; border: 1px solid var(--red); box-shadow: 0 4px 16px rgba(255,51,51,0.2); pointer-events: auto; }
+  .slider-container label { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 16px; }
+  input[type=range] { width: 100%; -webkit-appearance: none; background: transparent; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 20px; width: 20px; border-radius: 50%; background: var(--red); cursor: pointer; margin-top: -8px; box-shadow: 0 0 12px var(--red); }
+  input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; cursor: pointer; background: var(--line); border-radius: 2px; }
+  
+  .ion-legend { display: none; margin-top: 20px; border-top: 1px dashed var(--line); padding-top: 20px; gap: 14px; flex-direction: column; }
+  .ion-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #fff; }
+  .ion-dot { width: 12px; height: 12px; border-radius: 50%; }
+  .ion-dot.na { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+  .ion-dot.k { background: var(--green); box-shadow: 0 0 10px var(--green); }
+  .ion-dot.cl { background: #3366ff; box-shadow: 0 0 10px #3366ff; }
+  
+  /* --- Interactive Buttons --- */
+  .btn-group { display: flex; gap: 12px; margin-top: 16px; }
+  .btn { background: rgba(0,255,102,0.1); border: 1px solid var(--green); color: var(--green); padding: 12px 20px; border-radius: 6px; cursor: pointer; font-family: inherit; font-weight: 700; transition: all 0.3s; flex: 1; text-align: center;}
+  .btn:hover { background: rgba(0,255,102,0.2); }
+  .btn.active { background: var(--green); color: #000; box-shadow: 0 0 16px var(--green); }
+  .btn.inhibit { border-color: var(--red); color: var(--red); background: rgba(255,51,51,0.1); }
+  .btn.inhibit:hover { background: rgba(255,51,51,0.2); }
+  .btn.inhibit.active { background: var(--red); color: #fff; box-shadow: 0 0 16px var(--red); }
+  
+  /* Task Buttons */
+  .task-btn { display: block; width: 100%; text-align: left; margin-bottom: 12px; padding: 18px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0,0,0,0.8); color: var(--text); cursor: pointer; transition: all 0.3s; pointer-events: auto;}
+  .task-btn:hover { border-color: var(--green); background: rgba(0,255,102,0.1); }
+  .task-btn.active { border-color: var(--green); background: rgba(0,255,102,0.15); box-shadow: 0 0 20px rgba(0,255,102,0.2); }
+  .task-btn b { color: var(--green); font-size: 16px; display: block; margin-bottom: 6px; font-weight: 700;}
+  .task-btn.inhibit.active { border-color: var(--red); background: rgba(255,51,51,0.15); box-shadow: 0 0 20px rgba(255,51,51,0.2); }
+  .task-btn.inhibit b { color: var(--red); }
+  .task-btn.modulate.active { border-color: var(--violet); background: rgba(163,112,255,0.15); box-shadow: 0 0 20px rgba(163,112,255,0.2); }
+  .task-btn.modulate b { color: var(--violet); }
+
+  /* Contribute Form */
+  .contribute-form { display: flex; flex-direction: column; gap: 14px; margin-top: 24px; width: 100%; }
+  .contribute-form input, .contribute-form textarea { width: 100%; padding: 16px; background: rgba(0,0,0,0.8); border: 1px solid var(--line); border-radius: 8px; color: #fff; font-family: inherit; font-size: 14px; outline: none; transition: border-color 0.3s, box-shadow 0.3s; }
+  .contribute-form input:focus, .contribute-form textarea:focus { border-color: var(--red); box-shadow: 0 0 12px rgba(255,51,51,0.3); }
+  .contribute-form button { background: var(--red); color: #fff; font-weight: 800; border: none; padding: 16px; border-radius: 8px; cursor: pointer; transition: background 0.3s, box-shadow 0.3s; font-size: 15px; letter-spacing: 1px; text-transform: uppercase;}
+  .contribute-form button:hover { background: #ff5555; box-shadow: 0 0 20px var(--red); }
+
+  /* --- Editorial Content (Hovering Cards) --- */
+  main { position: relative; width: 100vw; z-index: 10; pointer-events: none; }
+  
+  section {
+    min-height: 100vh; padding: 0 8%;
+    display: flex; flex-direction: column; justify-content: center; align-items: flex-end;
+  }
+  section:last-child { padding-bottom: 20vh; }
+
+  .glass-card {
+    pointer-events: auto;
+    width: 100%; max-width: 520px;
+    background: var(--panel);
+    backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 20px; padding: 48px;
+    box-shadow: 0 40px 80px rgba(0,0,0,0.9);
+    transition: transform 0.4s ease, opacity 0.4s ease;
+  }
+
+  .eyebrow { font-size: 12px; letter-spacing: 3px; text-transform: uppercase; color: var(--red); margin-bottom: 16px; font-weight: 800; }
+  h1 { font-size: 36px; margin: 0 0 20px; font-weight: 800; line-height: 1.2; letter-spacing: -0.5px; }
+  .c-red { color: var(--red); }
+  .c-white { color: #ffffff; }
+  p { font-size: 16px; line-height: 1.8; color: var(--muted); margin: 0 0 24px; font-weight: 400; }
+  
+  .note, .clin {
+    background: rgba(0,0,0,0.6); padding: 18px; font-size: 14px; color: var(--text);
+    margin: 24px 0 0 0; border-radius: 8px; line-height: 1.6; border: 1px solid var(--line);
+  }
+  .note { border-left: 4px solid var(--green); }
+  .clin { border-left: 4px solid var(--red); }
+  
+  .grid2 { display: grid; grid-template-columns: 1fr; gap: 14px; margin: 0; }
+  .card { background: rgba(0,0,0,0.5); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .card b { color: var(--red); font-size: 15px; display: block; margin-bottom: 6px; font-weight: 700; }
+  .card span { font-size: 14px; color: var(--muted); line-height: 1.6; display: block; }
+  
+  .top-hero { 
+    position: relative; width: 100vw; height: 100vh; z-index: 10; 
+    display: flex; flex-direction: column; justify-content: center; align-items: center; 
+    text-align: center; pointer-events: auto; padding: 0 20px;
+  }
+  .top-hero .eyebrow { justify-content: center; display: flex; color: var(--text); }
+  .top-hero h1 { font-size: 80px; max-width: 1000px; margin: 0 0 24px 0; font-weight: 800; text-shadow: 0 10px 40px rgba(0,0,0,0.9); }
+  .top-hero p { max-width: 650px; font-size: 20px; color: var(--muted); line-height: 1.6; }
+
+  @media(max-width: 1000px){
+    section { align-items: center; padding: 0 24px; }
+    .glass-card { max-width: 100%; padding: 32px 24px; }
+    .hud { bottom: 24px; left: 24px; width: calc(100% - 48px); }
+    .progress-rail { display: none; }
+    .top-hero h1 { font-size: 48px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo" onclick="window.scrollTo(0,0)">
+    <div class="logo-icon"></div> 
+    <span class="w">Neuro</span><span class="r">Wire</span>
+  </div>
+  <div class="nav-links">
+    <a href="#s8">Contribute</a>
+    <a href="#s0">Atlas</a>
+    <a href="#s7">Circuits</a>
+  </div>
+</header>
+
+<div id="stage">
+  <canvas></canvas>
+</div>
+
+<div class="hud" id="hud" style="opacity: 0;">
+  <div class="row"><span class="label">Vm (Potential)</span><span class="val" id="vm">-70 mV</span></div>
+  <div class="row"><span class="label">Nav1.6 Channels</span><span class="val" id="nach">closed</span></div>
+  <div class="row"><span class="label">Kv Channels</span><span class="val" id="kch">closed</span></div>
+  <div class="row"><span class="label">Neurotransmitter</span><span class="val" id="ntVal">—</span></div>
+  <div class="row"><span class="label">Receptor Status</span><span class="val" id="recVal">—</span></div>
+  <div class="row"><span class="label">Conduction Vel.</span><span class="val" id="cv">—</span></div>
+  
+  <div class="ion-legend" id="ionLegend">
+    <div class="ion-row"><div class="ion-dot na"></div> Na+ (Sodium) Influx Depolarizes</div>
+    <div class="ion-row"><div class="ion-dot k"></div> K+ (Potassium) Efflux Repolarizes</div>
+    <div class="ion-row"><div class="ion-dot cl"></div> Cl- (Chloride) Influx Hyperpolarizes</div>
+  </div>
+</div>
+<div class="stage-title" id="stageTitle" style="opacity: 0;">
+  <span id="stagenum">01 / 09</span><b id="stagename">Anatomical overview</b>
+</div>
+<div class="progress-rail" id="rail" style="display: none;"></div>
+
+<main>
+<div class="top-hero">
+  <div class="eyebrow">Obsidian Graph Connectome Engine</div>
+  <h1><span class="c-white">System-Level</span> <span class="c-red">Neural Circuits</span></h1>
+  <p>Scroll down to dive into the neural web. The engine will target a random physical node, isolate its active pathways, and visualize synaptic transmission at the chemical level.</p>
+</div>
+
+<section id="s0">
+  <div class="glass-card">
+    <div class="eyebrow">01 — Structure</div>
+    <h1><span class="c-white">Gross</span> <span class="c-red">Anatomy</span></h1>
+    <p>The neuron is a polarized secretory and electrically excitable cell. It is built around highly specialized compartments.</p>
+    <div class="grid2">
+      <div class="card"><b>Soma & Dendrites</b><span>The control center and receptive field. Spines carry postsynaptic densities.</span></div>
+      <div class="card"><b>Axon & Terminal</b><span>Propagates the action potential. Boutons house synaptic vesicles for chemical release.</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="s1">
+  <div class="glass-card">
+    <div class="eyebrow">02 — Bioelectricity</div>
+    <h1><span class="c-white">Resting</span> <span class="c-red">Potential</span></h1>
+    <p>At rest, Vm sits near -70 mV. This baseline is maintained by the Na+/K+-ATPase pump and dominant resting K+ permeability.</p>
+    <div class="note">This is the ionic baseline. Every subsequent stage perturbs this state before resetting.</div>
+  </div>
+</section>
+
+<section id="s2">
+  <div class="glass-card">
+    <div class="eyebrow">03 — Signal generation</div>
+    <h1><span class="c-white">Action</span> <span class="c-red">Potential</span></h1>
+    <p>Notice the glowing electrical impulse. Use the interactive slider below to manually dial the membrane potential and watch the physical influx and efflux of Na+ and K+ ions.</p>
+    
+    <div class="slider-container">
+      <label><span>Manual Voltage Override:</span> <span id="sliderVal" style="color:var(--text);">-70 mV</span></label>
+      <input type="range" id="vmSlider" min="-90" max="40" value="-70">
+    </div>
+
+    <div class="grid2">
+      <div class="card"><b>Depolarization (-55 to +30mV)</b><span>Nav activation gates open, causing rapid Na+ influx.</span></div>
+      <div class="card"><b>Repolarization (+30 to -80mV)</b><span>Nav inactivates; Kv delayed rectifiers open for K+ efflux.</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="s3">
+  <div class="glass-card">
+    <div class="eyebrow">04 — Conduction</div>
+    <h1><span class="c-white">Saltatory</span> <span class="c-red">Conduction</span></h1>
+    <p>Lipid-rich myelin drastically raises membrane resistance. The action potential "jumps" between bare axolemma gaps (Nodes of Ranvier), vastly increasing speed.</p>
+    <div class="clin">Multiple sclerosis targets this myelin specifically, slowing or blocking conduction entirely.</div>
+  </div>
+</section>
+
+<section id="s4">
+  <div class="glass-card">
+    <div class="eyebrow">05 — Inter-cellular Transfer</div>
+    <h1><span class="c-white">Synaptic</span> <span class="c-red">Transmission</span></h1>
+    <p>As the AP invades the bouton, calcium triggers vesicles to fuse. Neurotransmitters flood the cleft and bind to receptors, opening ion channels on the next neuron.</p>
+    
+    <div class="btn-group">
+      <button class="btn active" id="btnExcite">Excite (Glutamate)</button>
+      <button class="btn inhibit" id="btnInhibit">Inhibit (GABA)</button>
+    </div>
+
+    <div class="grid2" style="margin-top: 16px;">
+      <div class="card"><b style="color: var(--green);">Glutamate (Excitatory)</b><span>Binds AMPA/NMDA receptors → Na+ influx (Depolarization/EPSP).</span></div>
+      <div class="card"><b>GABA (Inhibitory)</b><span>Binds GABA receptors → Cl- influx (Hyperpolarization/IPSP).</span></div>
+    </div>
+    <div class="note" style="color: #fff;">Watch the neurotransmitters bind to the receptors, triggering the specific ions to rush into the secondary neuron!</div>
+  </div>
+</section>
+
+<section id="s5">
+  <div class="glass-card">
+    <div class="eyebrow">06 — Termination</div>
+    <h1><span class="c-white">Transmitter</span> <span class="c-red">Clearance</span></h1>
+    <p>Signal termination isn't passive. Acetylcholine is destroyed enzymatically, while Dopamine and Serotonin are recycled via presynaptic reuptake transporters.</p>
+  </div>
+</section>
+
+<section id="s6">
+  <div class="glass-card">
+    <div class="eyebrow">07 — Circuitry Continuation</div>
+    <h1><span class="c-white">Post-Synaptic</span> <span class="c-red">Integration</span></h1>
+    <p>The secondary neuron's dendrites receive the transmitters, generating EPSPs. Once integrated at its own hillock, the digital electrical pulse continues.</p>
+  </div>
+</section>
+
+<section id="s7">
+  <div class="glass-card">
+    <div class="eyebrow">08 — Neural Circuits & Tasks</div>
+    <h1><span class="c-white">System-Level</span> <span class="c-red">Routing</span></h1>
+    <p>Neurons do not act alone; they wire into explicit macro-circuits tailored to complex physiological tasks.</p>
+    
+    <div class="task-list" style="margin-top: 20px;">
+      <button class="task-btn active" data-task="motor" data-type="excite" data-y="0">
+        <b>Motor Execution (Glutamate)</b>
+        <span>Divergent circuit routing excitatory signals to muscle fibers. (Na+ Influx)</span>
+      </button>
+      <button class="task-btn inhibit" data-task="sleep" data-type="inhibit" data-y="12">
+        <b>Sleep Induction (GABA)</b>
+        <span>Convergent circuit dampening arousal centers. (Cl- Influx)</span>
+      </button>
+      <button class="task-btn modulate" data-task="reward" data-type="modulate" data-y="-12">
+        <b>Reward Pathway (Dopamine)</b>
+        <span>Reverberating circuit sustaining motivation and focus. (K+ Modulation)</span>
+      </button>
+    </div>
+  </div>
+</section>
+
+<section id="s8">
+  <div class="glass-card">
+    <div class="eyebrow">09 — Open Source</div>
+    <h1><span class="c-white">Contribute</span> <span class="c-red">to NeuroWire</span></h1>
+    <p>Help us map the connectome. Submit your GitHub repository links, architectural ideas, or raw physiological data to improve the engine.</p>
+    
+    <form class="contribute-form" onsubmit="event.preventDefault(); this.innerHTML='<div style=\'padding: 24px; text-align: center; color: var(--green); border: 2px solid var(--green); border-radius: 8px; font-weight: bold; font-size: 16px; margin-top: 10px; background: rgba(0,255,102,0.1);\'>Transmission Securely Routed.<br><span style=\'font-size: 13px; font-weight: normal; color: #fff; margin-top: 8px; display: block;\'>Welcome to NeuroWire Open Source.</span></div>';">
+      <input type="text" placeholder="Name / Alias" required>
+      <input type="url" placeholder="GitHub Profile or Repo URL">
+      <textarea placeholder="Your architectural ideas, module requests, or research links..." rows="4" required></textarea>
+      <button type="submit">Submit Contribution</button>
+    </form>
+  </div>
+</section>
+</main>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
+
+// Setup full screen canvas
+const canvas = document.querySelector('#stage canvas');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+scene.fog = new THREE.FogExp2(0x000000, 0.008); 
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 1500);
+
+// Initialize camera outside the Obsidian graph
+camera.position.set(0, 0, 160);
+
+// Dynamic focal point for zooming into a random node
+let focusNodePos = new THREE.Vector3(0,0,0);
+let currentLookAt = new THREE.Vector3(0,0,0);
+let targetLookAt = new THREE.Vector3(0,0,0);
+let targetCam = {x:0, y:0, z:160}; 
+let isDiving = false;
+let obsidianRotationEnabled = true;
+
+const renderer = new THREE.WebGLRenderer({canvas: canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(1,1), 1.2, 0.4, 0.1); 
+composer.addPass(bloomPass);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Premium High-Contrast Lighting
+scene.add(new THREE.AmbientLight(0xffffff, 1.0));
+const key = new THREE.DirectionalLight(0xffffff, 2.0); key.position.set(10, 15, 20); scene.add(key);
+const rim = new THREE.DirectionalLight(0x00ff66, 1.5); rim.position.set(-10, -10, -15); scene.add(rim);
+
+// ---- Scientific GFP / Microscopy Palette ----
+const membraneColor = 0x0a3311;  // Deep translucent green
+const glowColor = 0x00ff66;      // GFP Fluorescent Green
+const boutonColor = 0x33ff88;
+const myelinColor = 0xffffff;    // Lipid White
+const nucleusColor = 0xff3333;   // Red Nucleus (DAPI/mCherry contrast)
+const clColor = 0x3366ff;        // Chloride Blue
+
+// ==========================================
+// 1. OBSIDIAN GRAPH (The Hacker Brain)
+// ==========================================
+const obsidianGroup = new THREE.Group();
+scene.add(obsidianGroup);
+
+const nodeCount = 1500;
+const webNodes = [];
+const webColors = [];
+const colorPalette = [
+  new THREE.Color(0x7c8aa0), // Grey (Majority)
+  new THREE.Color(0x3ea1e0), // Cyan
+  new THREE.Color(0xe05a5a), // Red
+  new THREE.Color(0x3ee08a), // Green
+  new THREE.Color(0xe0a23f)  // Amber
+];
+
+// Distribute nodes in a massive sphere
+for(let i=0; i<nodeCount; i++) {
+  const r = 100 * Math.cbrt(Math.random());
+  const theta = Math.random() * 2 * Math.PI;
+  const phi = Math.acos(2 * Math.random() - 1);
+  const x = r * Math.sin(phi) * Math.cos(theta);
+  const y = r * Math.sin(phi) * Math.sin(theta);
+  const z = r * Math.cos(phi);
+  webNodes.push(new THREE.Vector3(x, y, z));
+  
+  // Color assignment: 80% grey, 20% random colored accent nodes
+  const isGrey = Math.random() > 0.2;
+  const c = isGrey ? colorPalette[0] : colorPalette[1 + Math.floor(Math.random()*4)];
+  webColors.push(c.r, c.g, c.b);
+}
+
+// Points geometry for nodes
+const ptsGeo = new THREE.BufferGeometry();
+const ptsArray = new Float32Array(webNodes.length * 3);
+for(let i=0; i<webNodes.length; i++){
+   ptsArray[i*3] = webNodes[i].x;
+   ptsArray[i*3+1] = webNodes[i].y;
+   ptsArray[i*3+2] = webNodes[i].z;
+}
+ptsGeo.setAttribute('position', new THREE.BufferAttribute(ptsArray, 3));
+ptsGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(webColors), 3));
+
+// Create circular point material
+const circleCanvas = document.createElement('canvas');
+circleCanvas.width = 32; circleCanvas.height = 32;
+const ctx = circleCanvas.getContext('2d');
+ctx.beginPath(); ctx.arc(16, 16, 14, 0, Math.PI*2); ctx.fillStyle = '#fff'; ctx.fill();
+const circleTexture = new THREE.CanvasTexture(circleCanvas);
+
+const ptsMat = new THREE.PointsMaterial({size: 1.2, vertexColors: true, map: circleTexture, transparent: true, alphaTest: 0.5, opacity: 1.0});
+const points = new THREE.Points(ptsGeo, ptsMat);
+obsidianGroup.add(points);
+
+// Edges connecting close nodes
+const edgeGeo = new THREE.BufferGeometry();
+const edgePos = [];
+for(let i=0; i<webNodes.length; i++) {
+   let connects = 0;
+   for(let j=i+1; j<webNodes.length; j++) {
+      if(webNodes[i].distanceTo(webNodes[j]) < 8) {
+          edgePos.push(webNodes[i].x, webNodes[i].y, webNodes[i].z);
+          edgePos.push(webNodes[j].x, webNodes[j].y, webNodes[j].z);
+          connects++;
+          if(connects > 4) break; 
+      }
+   }
+}
+edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(edgePos, 3));
+const edgeMat = new THREE.LineBasicMaterial({color: 0x555555, transparent: true, opacity: 0.3});
+const obsidianLines = new THREE.LineSegments(edgeGeo, edgeMat);
+obsidianGroup.add(obsidianLines);
+
+
+// ==========================================
+// 2. DETAILED NEURAL CIRCUIT (Hidden initially)
+// ==========================================
+const networkGroup = new THREE.Group();
+scene.add(networkGroup);
+networkGroup.visible = false; // Hidden during Hero stage
+
+// Global arrays for animation loops
+const nuclei = [];
+const ions = [];
+const vesicles = [];
+const postIons = [];
+const myelinSegs = [];
+const nodeMarkers = [];
+
+const apPulse1 = new THREE.PointLight(0xff3333, 0, 15);
+const pulseMesh1 = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 16), new THREE.MeshBasicMaterial({color: 0xff3333}));
+const pulseGlow1 = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 16), new THREE.MeshBasicMaterial({color: 0xff3333, transparent: true, opacity: 0.4}));
+apPulse1.add(pulseMesh1);
+apPulse1.add(pulseGlow1);
+networkGroup.add(apPulse1); 
+
+const apPulse2 = new THREE.PointLight(0xff3333, 0, 15);
+const pulseMesh2 = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 16), new THREE.MeshBasicMaterial({color: 0xff3333}));
+const pulseGlow2 = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 16), new THREE.MeshBasicMaterial({color: 0xff3333, transparent: true, opacity: 0.4}));
+apPulse2.add(pulseMesh2);
+apPulse2.add(pulseGlow2);
+networkGroup.add(apPulse2);
+
+function somaGeometry(radius){
+  const geo = new THREE.IcosahedronGeometry(radius, 3);
+  const pos = geo.attributes.position;
+  const v = new THREE.Vector3();
+  for(let i=0;i<pos.count;i++){
+    v.fromBufferAttribute(pos,i);
+    const n = v.clone().normalize();
+    const bump = (Math.sin(n.x*5)+Math.sin(n.y*6)+Math.sin(n.z*4))*0.06;
+    v.addScaledVector(n, bump);
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function cylinderBetween(p1,p2,r1,r2,radialSeg=6){
+  const dir = new THREE.Vector3().subVectors(p2,p1);
+  const len = dir.length();
+  const geo = new THREE.CylinderGeometry(r2,r1,len,radialSeg,1,true);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({color:membraneColor, roughness:0.4, metalness:0.2}));
+  const mid = new THREE.Vector3().addVectors(p1,p2).multiplyScalar(0.5);
+  mesh.position.copy(mid);
+  const up = new THREE.Vector3(0,1,0);
+  const axis = new THREE.Vector3().crossVectors(up, dir.clone().normalize());
+  const angle = Math.acos(THREE.MathUtils.clamp(up.dot(dir.clone().normalize()),-1,1));
+  if(axis.lengthSq()>0.0001){ mesh.quaternion.setFromAxisAngle(axis.normalize(), angle); }
+  return mesh;
+}
+
+function bouton(pos, scale=1){
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.09*scale,8,8), new THREE.MeshStandardMaterial({color:boutonColor, emissive:new THREE.Color(boutonColor), emissiveIntensity:1.2}));
+  m.position.copy(pos);
+  return m;
+}
+
+function growBranch(group, start, dir, length, radius, depth, boutonList, segCount=6){
+  let pos = start.clone();
+  let d = dir.clone().normalize();
+  let r = radius;
+  for(let s=0;s<segCount;s++){
+    const segLen = length/segCount;
+    d.add(new THREE.Vector3((Math.random()-0.5)*0.5,(Math.random()-0.5)*0.5,(Math.random()-0.5)*0.5)).normalize();
+    const next = pos.clone().addScaledVector(d, segLen);
+    const r2 = r*0.86;
+    group.add(cylinderBetween(pos, next, r, r2));
+    if(Math.random()<0.35 && r>0.03) boutonList.push(bouton(next, THREE.MathUtils.clamp(r*3,0.5,1.3)));
+    pos = next; r = r2;
+  }
+  if(depth>0 && r>0.025){
+    const branches = Math.random()<0.5 ? 2 : 1;
+    for(let b=0;b<branches;b++){
+      const axis = new THREE.Vector3(Math.random()-0.5,Math.random()-0.5,Math.random()-0.5).normalize();
+      const newDir = d.clone().applyAxisAngle(axis, 0.5+Math.random()*0.4);
+      growBranch(group, pos, newDir, length*0.68, r*0.85, depth-1, boutonList, Math.max(3,segCount-1));
+    }
+  }
+}
+
+// BUILD NEURON 1 (Pre-Synaptic)
+const neuron1 = new THREE.Group();
+networkGroup.add(neuron1);
+
+const soma1 = new THREE.Mesh(somaGeometry(2.1), new THREE.MeshPhysicalMaterial({color:membraneColor, roughness:0.2, transmission:0.6, thickness:0.5}));
+soma1.position.set(-9,0,0);
+neuron1.add(soma1);
+
+const nucleus1 = new THREE.Mesh(new THREE.SphereGeometry(0.85,20,20), new THREE.MeshStandardMaterial({color:nucleusColor, roughness:0.3}));
+nucleus1.position.copy(soma1.position);
+neuron1.add(nucleus1);
+nuclei.push(nucleus1); // Add to global array for animation
+
+const dendGroup1 = new THREE.Group();
+const dendriteBoutons1 = [];
+for(let i=0;i<7;i++){
+  const theta = (i/7)*Math.PI*2 + Math.random()*0.3;
+  const phi = (Math.random()-0.5)*1.6;
+  const dir = new THREE.Vector3(-Math.cos(theta)*0.9 - 0.4, Math.sin(theta)*Math.cos(phi), Math.sin(phi));
+  const start = soma1.position.clone().addScaledVector(dir, 2.1);
+  growBranch(dendGroup1, start, dir, 3.2+Math.random()*1.6, 0.16, 3, dendriteBoutons1);
+}
+neuron1.add(dendGroup1);
+dendriteBoutons1.forEach(b=>dendGroup1.add(b));
+
+const axon1 = new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.3,15,16), new THREE.MeshStandardMaterial({color:membraneColor, roughness:0.4, metalness:0.2}));
+axon1.rotation.z = Math.PI/2; axon1.position.set(1,0,0);
+neuron1.add(axon1);
+
+for(let i=0;i<5;i++){
+  const myelin = new THREE.Mesh(new THREE.CylinderGeometry(0.48,0.48,1.8,20), new THREE.MeshStandardMaterial({color:myelinColor, roughness:0.6, metalness:0.1}));
+  myelin.rotation.z = Math.PI/2;
+  myelin.position.set(-3.5 + i*2.6, 0, 0);
+  neuron1.add(myelin);
+  myelinSegs.push(myelin);
+  const node = new THREE.Mesh(new THREE.SphereGeometry(0.13,12,12), new THREE.MeshStandardMaterial({color:boutonColor, emissive:new THREE.Color(boutonColor), emissiveIntensity:1.0}));
+  node.position.set(-3.5 + i*2.6 + 1.5, 0, 0);
+  neuron1.add(node);
+  nodeMarkers.push(node);
+}
+
+const terminalGroup = new THREE.Group();
+terminalGroup.position.set(9,0,0);
+neuron1.add(terminalGroup);
+const terminalBoutonList = [];
+for(let i=0;i<3;i++){
+  const ang = (i/3)*Math.PI*2;
+  const dir = new THREE.Vector3(0.8, Math.sin(ang)*0.6, Math.cos(ang)*0.6);
+  growBranch(terminalGroup, new THREE.Vector3(0,0,0), dir, 1.8, 0.14, 1, terminalBoutonList, 4);
+}
+terminalBoutonList.forEach(b=>{ b.material.emissiveIntensity = 2.0; terminalGroup.add(b); });
+
+
+// BUILD NEURON 2, 3, 4 (Post-Synaptic Targets)
+function createTargetNeuron(yOffset) {
+  const n = new THREE.Group();
+  n.position.set(14, yOffset, 0);
+  networkGroup.add(n);
+  
+  const s = new THREE.Mesh(somaGeometry(1.8), new THREE.MeshPhysicalMaterial({color:membraneColor, roughness:0.2, transmission:0.6, thickness:0.5}));
+  n.add(s);
+  const nuc = new THREE.Mesh(new THREE.SphereGeometry(0.7,20,20), new THREE.MeshStandardMaterial({color:nucleusColor, roughness:0.3}));
+  n.add(nuc);
+  nuclei.push(nuc); // Scope fix: Push to global array for animation
+  
+  const dGroup = new THREE.Group();
+  const dBoutons = [];
+  for(let i=0;i<6;i++){
+    const theta = (i/6)*Math.PI*2;
+    const dir = new THREE.Vector3(-0.9, Math.sin(theta)*0.7, Math.cos(theta)*0.7).normalize();
+    const start = new THREE.Vector3(0,0,0).addScaledVector(dir, 1.8);
+    growBranch(dGroup, start, dir, 3.0, 0.14, 2, dBoutons, 4);
+  }
+  n.add(dGroup);
+  
+  const recMat = new THREE.MeshStandardMaterial({color: 0xff3333, emissive: 0xff3333, emissiveIntensity: 0.8});
+  const recGeo = new THREE.TorusGeometry(0.18, 0.05, 8, 12);
+  dBoutons.forEach(b => {
+    dGroup.add(b);
+    const rec = new THREE.Mesh(recGeo, recMat);
+    rec.position.copy(b.position);
+    rec.position.x -= 0.15;
+    rec.rotation.y = Math.PI / 2;
+    dGroup.add(rec);
+  });
+  
+  const ax = new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.25,10,16), new THREE.MeshStandardMaterial({color:membraneColor, roughness:0.4, metalness:0.2}));
+  ax.rotation.z = Math.PI/2; ax.position.set(5,0,0);
+  n.add(ax);
+
+  for(let i=0;i<3;i++){
+    const myelin = new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,1.8,20), new THREE.MeshStandardMaterial({color:myelinColor, roughness:0.6, metalness:0.1}));
+    myelin.rotation.z = Math.PI/2;
+    myelin.position.set(2.5 + i*2.6, 0, 0);
+    n.add(myelin);
+  }
+  return n;
+}
+
+const neuron2 = createTargetNeuron(0);   
+const neuron3 = createTargetNeuron(12);  
+const neuron4 = createTargetNeuron(-12); 
+
+// Branching axons from N1 to N3 and N4
+const branchTo3 = cylinderBetween(new THREE.Vector3(8, 0, 0), new THREE.Vector3(10.5, 12, 0), 0.2, 0.1, 12);
+neuron1.add(branchTo3);
+const branchTo4 = cylinderBetween(new THREE.Vector3(8, 0, 0), new THREE.Vector3(10.5, -12, 0), 0.2, 0.1, 12);
+neuron1.add(branchTo4);
+
+// Ion Particles
+const ionCount = 120;
+const ionGeo = new THREE.SphereGeometry(0.18, 8, 8); 
+const naMat = new THREE.MeshBasicMaterial({color:0xffaa00}); 
+const kMat = new THREE.MeshBasicMaterial({color:0x00ff66}); 
+for(let i=0;i<ionCount;i++){
+  const mat = i%2===0 ? naMat : kMat;
+  const m = new THREE.Mesh(ionGeo, mat);
+  m.visible = false;
+  m.userData = {
+    type: i%2===0?'na':'k', 
+    theta: Math.random() * Math.PI * 2, 
+    axonX: -2 + Math.random() * 5, 
+    currentRadius: i%2===0 ? 0.9 : 0.1 
+  };
+  networkGroup.add(m); 
+  ions.push(m);
+}
+
+// Vesicles
+const vesicleCount = 100;
+for(let i=0;i<vesicleCount;i++){
+  const vMat = new THREE.MeshBasicMaterial({color:0x00ff66, transparent:true, opacity:0});
+  const v = new THREE.Mesh(new THREE.SphereGeometry(0.12,8,8), vMat);
+  v.visible = false;
+  v.userData = {t: Math.random(), offset: (Math.random()-0.5)*2.5, yOff: (Math.random()-0.5)*2.5, mat: vMat};
+  networkGroup.add(v); 
+  vesicles.push(v);
+}
+
+// Post-Synaptic Ions
+const postIonMat = new THREE.MeshBasicMaterial({color:0xffaa00}); 
+for(let i=0;i<80;i++){
+  const pIon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), postIonMat); 
+  pIon.visible = false;
+  pIon.userData = {t: Math.random(), offsetY: (Math.random()-0.5)*3.5, offsetZ: (Math.random()-0.5)*3.5};
+  networkGroup.add(pIon);
+  postIons.push(pIon);
+}
+
+// 3D Labels
+const labels = { na: null, k: null, glu: null, gaba: null, postNa: null, postCl: null, dopa: null, postK: null };
+const fontLoader = new FontLoader();
+fontLoader.load('https://threejs.org/examples/fonts/helvetiker_regular.typeface.json', (font) => {
+  function createLabel(text, color, pos) {
+    const geo = new TextGeometry(text, { font: font, size: 0.4, height: 0.02 });
+    geo.center();
+    const mat = new THREE.MeshBasicMaterial({color: color});
+    const m = new THREE.Mesh(geo, mat);
+    m.position.copy(pos);
+    m.visible = false;
+    networkGroup.add(m);
+    return m;
+  }
+  labels.na = createLabel("Na+ Influx", 0xffaa00, new THREE.Vector3(-1.5, 1.8, 0));
+  labels.k = createLabel("K+ Efflux", 0x00ff66, new THREE.Vector3(-1.5, -1.8, 0));
+  labels.glu = createLabel("Glutamate", 0x00ff66, new THREE.Vector3(10.5, 2.5, 0));
+  labels.gaba = createLabel("GABA", 0xff3333, new THREE.Vector3(10.5, 2.5, 0));
+  labels.postNa = createLabel("Na+ Influx", 0xffaa00, new THREE.Vector3(13, 2.5, 0));
+  labels.postCl = createLabel("Cl- Influx", 0x3366ff, new THREE.Vector3(13, 2.5, 0));
+  labels.dopa = createLabel("Dopamine", 0xa370ff, new THREE.Vector3(10.5, 2.5, 0));
+  labels.postK = createLabel("K+ Modulation", 0x00ff66, new THREE.Vector3(13, 2.5, 0));
+});
+
+// ==========================================
+// DOM & State Interaction Logic
+// ==========================================
+const stageNames = [
+  "Anatomical overview", "Resting potential", "The action potential", "Saltatory conduction",
+  "Chemical synapse", "Transmitter clearance", "Circuitry Continuation", "Neural Circuits", "Open Source"
+];
+const rail = document.getElementById('rail');
+stageNames.forEach(()=>{
+  const d = document.createElement('div'); d.className='dot'; rail.appendChild(d);
+});
+const dots = rail.querySelectorAll('.dot');
+
+const vmEl = document.getElementById('vm');
+const nachEl = document.getElementById('nach');
+const kchEl = document.getElementById('kch');
+const cvEl = document.getElementById('cv');
+const ntValEl = document.getElementById('ntVal'); 
+const recValEl = document.getElementById('recVal'); 
+const stagenumEl = document.getElementById('stagenum');
+const stagenameEl = document.getElementById('stagename');
+const ionLegend = document.getElementById('ionLegend');
+const vmSlider = document.getElementById('vmSlider');
+const sliderVal = document.getElementById('sliderVal');
+
+const stageTitleEl = document.getElementById('stageTitle');
+const hudEl = document.getElementById('hud');
+const railEl = document.getElementById('rail');
+
+let current = -1; // -1 is the Hero Stage
+let targetRotY = 0;
+let globalVm = -70; 
+let manualVmOverride = false;
+let synapseMode = 'excite'; 
+let activeRouteY = 0; 
+
+const btnExcite = document.getElementById('btnExcite');
+const btnInhibit = document.getElementById('btnInhibit');
+
+// Task Routing Buttons
+const taskBtns = document.querySelectorAll('.task-btn');
+taskBtns.forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    const target = e.currentTarget;
+    taskBtns.forEach(b => b.classList.remove('active'));
+    target.classList.add('active');
+    
+    synapseMode = target.getAttribute('data-type');
+    activeRouteY = parseFloat(target.getAttribute('data-y'));
+    
+    updateSynapse();
+    
+    if(current === 7) {
+      targetCam.y = focusNodePos.y + activeRouteY;
+      targetLookAt.y = focusNodePos.y + activeRouteY;
+    }
+  });
+});
+
+if(btnExcite && btnInhibit) {
+  btnExcite.addEventListener('click', () => {
+    synapseMode = 'excite';
+    btnExcite.classList.add('active');
+    btnInhibit.classList.remove('active');
+    updateSynapse();
+  });
+  btnInhibit.addEventListener('click', () => {
+    synapseMode = 'inhibit';
+    btnInhibit.classList.add('active');
+    btnExcite.classList.remove('active');
+    updateSynapse();
+  });
+}
+
+function updateSynapse() {
+  let vColor = 0x00ff66; let pColor = 0xffaa00;
+  if (synapseMode === 'inhibit') { vColor = 0xff3333; pColor = 0x3366ff; }
+  if (synapseMode === 'modulate') { vColor = 0xa370ff; pColor = 0x00ff66; }
+  
+  vesicles.forEach(v => v.userData.mat.color.setHex(vColor));
+  postIonMat.color.setHex(pColor);
+
+  if(current === 4 || current === 5 || current === 7) {
+     if(labels.glu) labels.glu.visible = (synapseMode === 'excite');
+     if(labels.gaba) labels.gaba.visible = (synapseMode === 'inhibit');
+     if(labels.dopa) labels.dopa.visible = (synapseMode === 'modulate');
+     
+     if(labels.postNa) labels.postNa.visible = (synapseMode === 'excite');
+     if(labels.postCl) labels.postCl.visible = (synapseMode === 'inhibit');
+     if(labels.postK) labels.postK.visible = (synapseMode === 'modulate');
+     
+     Object.values(labels).forEach(l => {
+        if(l) l.position.y = activeRouteY + 2.5; 
+     });
+     
+     if(ntValEl) {
+       if(synapseMode==='excite') ntValEl.textContent = 'Glutamate (Excitatory)';
+       else if(synapseMode==='inhibit') ntValEl.textContent = 'GABA (Inhibitory)';
+       else ntValEl.textContent = 'Dopamine (Modulatory)';
+     }
+     if(recValEl) {
+       if(synapseMode==='excite') recValEl.textContent = 'AMPA/NMDA opened (Na+)';
+       else if(synapseMode==='inhibit') recValEl.textContent = 'GABA-A opened (Cl-)';
+       else recValEl.textContent = 'D2 Receptors (K+)';
+     }
+  }
+}
+
+if(vmSlider) {
+  vmSlider.addEventListener('input', (e) => {
+    manualVmOverride = true;
+    globalVm = parseFloat(e.target.value);
+    sliderVal.textContent = globalVm.toFixed(0) + ' mV';
+    vmEl.textContent = globalVm.toFixed(0) + ' mV';
+    
+    if(globalVm > -55 && globalVm < 30) {
+      nachEl.textContent = 'OPEN — Na+ influx'; nachEl.className = 'val warn';
+      kchEl.textContent = 'closed'; kchEl.className = 'val';
+    } else if (globalVm >= 30 || (globalVm < -55 && globalVm > -80 && nachEl.textContent.includes('inactivated'))) {
+      nachEl.textContent = 'inactivated'; nachEl.className = 'val';
+      kchEl.textContent = 'OPEN — K+ efflux'; kchEl.className = 'val';
+    } else {
+      nachEl.textContent = 'closed'; nachEl.className = 'val';
+      kchEl.textContent = 'closed'; kchEl.className = 'val';
+    }
+  });
+}
+
+function setStage(i, progress){
+  const previousStage = current;
+  current = i;
+  manualVmOverride = false;
+  if(i === 2 && vmSlider) { vmSlider.value = -70; sliderVal.textContent = '-70 mV'; }
+
+  dots.forEach((d,idx)=>d.classList.toggle('active', idx===i));
+  if(i >= 0) {
+    stagenumEl.textContent = String(i+1).padStart(2,'0')+' / 09';
+    stagenameEl.textContent = stageNames[i];
+  }
+
+  ions.forEach(ion=>ion.visible=false);
+  if(ionLegend) ionLegend.style.display = 'none';
+  vesicles.forEach(v=>v.visible=false);
+  postIons.forEach(p=>p.visible=false); 
+  Object.values(labels).forEach(l => { if(l) l.visible = false; }); 
+  
+  apPulse1.intensity = 0; pulseMesh1.visible = false; pulseGlow1.visible = false;
+  apPulse2.intensity = 0; pulseMesh2.visible = false; pulseGlow2.visible = false;
+
+  ntValEl.textContent = '—';
+  recValEl.textContent = '—';
+
+  // State -1: The Hero Stage (Obsidian Graph)
+  if (i === -1) {
+    targetCam = {x: 0, y: 0, z: 180}; 
+    targetRotY = 0; 
+    targetLookAt.set(0, 0, 0);
+    networkGroup.visible = false; 
+    obsidianRotationEnabled = true;
+    ptsMat.opacity = 1.0;
+    edgeMat.opacity = 0.3;
+    
+    // Hide UI elements in hero stage
+    hudEl.style.opacity = '0';
+    stageTitleEl.style.opacity = '0';
+    railEl.style.display = 'none';
+    return;
+  } else {
+    // Show UI elements in detailed stages
+    hudEl.style.opacity = '1';
+    stageTitleEl.style.opacity = '1';
+    railEl.style.display = 'flex';
+  }
+
+  // When leaving Hero to dive into the graph, pick a random node to center the lesson on
+  if (previousStage === -1 && i >= 0) {
+    obsidianRotationEnabled = false; // Freeze graph rotation so we can zoom in smoothly
+    const rIdx = Math.floor(Math.random() * webNodes.length);
+    
+    // Calculate world position of the chosen node
+    const nodeLocal = webNodes[rIdx].clone();
+    const nodeWorld = nodeLocal.applyMatrix4(obsidianGroup.matrixWorld);
+    
+    focusNodePos.copy(nodeWorld);
+    
+    // Snap detailed neural circuit to this random node
+    networkGroup.position.copy(focusNodePos);
+    networkGroup.visible = true;
+  }
+
+  // Fade out the Obsidian background so it doesn't distract from the lesson
+  if(i >= 0) {
+    ptsMat.opacity = 0.15;
+    edgeMat.opacity = 0.05;
+  }
+
+  // All camera targets are now relative to the randomly chosen focusNodePos
+  if(i===0){ 
+    targetCam = {x: focusNodePos.x + 2, y: focusNodePos.y, z: focusNodePos.z + 28}; 
+    targetRotY = 0.15; 
+    targetLookAt.set(focusNodePos.x + 2, focusNodePos.y, focusNodePos.z);
+    vmEl.textContent='-70 mV'; nachEl.textContent='closed'; kchEl.textContent='closed'; cvEl.textContent='—';
+    globalVm = -70;
+  } else if(i===1){ 
+    targetCam = {x: focusNodePos.x - 2, y: focusNodePos.y, z: focusNodePos.z + 18}; 
+    targetRotY = 0.3; 
+    targetLookAt.set(focusNodePos.x - 2, focusNodePos.y, focusNodePos.z); 
+    vmEl.textContent='-70 mV'; nachEl.textContent='closed'; kchEl.textContent='closed'; cvEl.textContent='—';
+    globalVm = -70;
+  } else if(i===2){ 
+    targetCam = {x: focusNodePos.x + 2, y: focusNodePos.y, z: focusNodePos.z + 18}; 
+    targetRotY = 0.1; 
+    targetLookAt.set(focusNodePos.x + 2, focusNodePos.y, focusNodePos.z);
+    ions.forEach(ion=>ion.visible=true);
+    if(ionLegend) ionLegend.style.display = 'flex';
+    if(labels.na) labels.na.visible = true;
+    if(labels.k) labels.k.visible = true;
+    
+    if(!manualVmOverride) {
+      if(progress < 0.2) globalVm = -70 + (progress/0.2)*15;
+      else if(progress < 0.4) globalVm = -55 + ((progress-0.2)/0.2)*85; 
+      else if(progress < 0.7) globalVm = 30 - ((progress-0.4)/0.3)*110; 
+      else globalVm = -80 + ((progress-0.7)/0.3)*10;
+      
+      vmEl.textContent = globalVm.toFixed(0) + ' mV';
+      if(vmSlider) vmSlider.value = globalVm;
+      if(sliderVal) sliderVal.textContent = globalVm.toFixed(0) + ' mV';
+      
+      const depolarizing = progress >= 0.2 && progress < 0.4;
+      const repolarizing = progress >= 0.4 && progress < 0.7;
+      
+      nachEl.textContent = depolarizing ? 'OPEN — Na+ influx' : (repolarizing ? 'inactivated' : 'closed');
+      nachEl.className = depolarizing ? 'val warn' : 'val';
+      kchEl.textContent = repolarizing ? 'OPEN — K+ efflux' : 'closed';
+      kchEl.className = repolarizing ? 'val' : (depolarizing ? 'val warn' : 'val');
+    }
+    cvEl.textContent='—';
+
+    apPulse1.intensity = 20.0; pulseMesh1.visible = true; pulseGlow1.visible = true;
+    apPulse1.position.set(-8 + progress * 17, 0, 0);
+
+  } else if(i===3){ 
+    targetCam = {x: focusNodePos.x + 4, y: focusNodePos.y, z: focusNodePos.z + 18}; 
+    targetRotY = 0.2; 
+    targetLookAt.set(focusNodePos.x + 4, focusNodePos.y, focusNodePos.z);
+    vmEl.textContent='-70 mV'; nachEl.textContent='node-restricted'; kchEl.textContent='node-restricted';
+    cvEl.textContent = (progress*80+20).toFixed(0)+' m/s';
+    
+    apPulse1.intensity = 20.0; pulseMesh1.visible = true; pulseGlow1.visible = true;
+    apPulse1.position.set(-6 + progress * 15, 0, 0);
+
+  } else if(i===4 || i===5){ 
+    targetCam = {x: focusNodePos.x + 13, y: focusNodePos.y, z: focusNodePos.z + 10}; 
+    targetLookAt.set(focusNodePos.x + 13, focusNodePos.y, focusNodePos.z); 
+    targetRotY = -0.15;
+    
+    vesicles.forEach(v=>v.visible=true);
+    postIons.forEach(p=>p.visible=true); 
+    
+    vmEl.textContent= i===4 ? 'depolarizing (terminal)' : 'cleft clearing'; 
+    nachEl.textContent='—'; kchEl.textContent='—'; cvEl.textContent='—';
+    updateSynapse(); 
+  } else if(i===6){ 
+    targetCam = {x: focusNodePos.x + 17, y: focusNodePos.y + activeRouteY, z: focusNodePos.z + 16}; 
+    targetRotY = 0.2; 
+    targetLookAt.set(focusNodePos.x + 17, focusNodePos.y + activeRouteY, focusNodePos.z);
+    
+    if(synapseMode === 'excite') {
+      vmEl.textContent='EPSP Summation (-55mV)'; nachEl.textContent='Nav opening'; kchEl.textContent='—'; cvEl.textContent='—';
+      globalVm = -55;
+      apPulse2.intensity = 20.0; pulseMesh2.visible = true; pulseGlow2.visible = true;
+      apPulse2.position.set(14 + progress * 8, activeRouteY, 0); 
+    } else if(synapseMode === 'modulate') {
+      vmEl.textContent='Modulation (-65mV)'; nachEl.textContent='Closed'; kchEl.textContent='K+ Modulated'; cvEl.textContent='Variable';
+      globalVm = -65;
+      apPulse2.intensity = 10.0; pulseMesh2.visible = true; pulseGlow2.visible = true;
+      apPulse2.position.set(14 + progress * 8, activeRouteY, 0); 
+    } else {
+      vmEl.textContent='IPSP Hyperpolarization (-85mV)'; nachEl.textContent='Inhibited (Closed)'; kchEl.textContent='—'; cvEl.textContent='Halted';
+      globalVm = -85;
+    }
+  } else if(i===7){ 
+    targetCam = {x: focusNodePos.x + 13, y: focusNodePos.y + activeRouteY, z: focusNodePos.z + 12}; 
+    targetRotY = -0.15; 
+    targetLookAt.set(focusNodePos.x + 13, focusNodePos.y + activeRouteY, focusNodePos.z);
+    vmEl.textContent='Network Routing'; nachEl.textContent='—'; kchEl.textContent='—'; cvEl.textContent='—';
+    
+    vesicles.forEach(v=>v.visible=true);
+    postIons.forEach(p=>p.visible=true);
+    updateSynapse();
+  } else if(i===8) { 
+    targetCam = {x: focusNodePos.x + 8, y: focusNodePos.y, z: focusNodePos.z + 36}; 
+    targetRotY = 0.4; 
+    targetLookAt.set(focusNodePos.x + 8, focusNodePos.y, focusNodePos.z);
+    vmEl.textContent='-70 mV'; nachEl.textContent='closed'; kchEl.textContent='closed'; cvEl.textContent='—';
+  }
+}
+
+// Initial Boot -> Go to Hero Stage
+setStage(-1, 0); 
+
+function computeStage(){
+  const scrollY = window.scrollY + window.innerHeight*0.5;
+  
+  if (window.scrollY < window.innerHeight * 0.3) {
+      if(current !== -1) setStage(-1, 0);
+      return;
+  }
+
+  const sections = document.querySelectorAll('main section');
+  let idx = 0, progress = 0;
+  sections.forEach((sec,i)=>{
+    const top = sec.offsetTop, h = sec.offsetHeight;
+    if(scrollY >= top && scrollY < top+h){
+      idx = i; progress = (scrollY-top)/h;
+    }
+  });
+  if(idx !== current) setStage(idx, progress);
+  else if(idx===2 || idx===3 || idx===6){ setStage(idx, progress); }
+}
+
+window.addEventListener('scroll', computeStage);
+
+const clock = new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt = clock.getDelta();
+  const t = clock.getElapsedTime();
+
+  camera.position.x += (targetCam.x-camera.position.x)*0.025;
+  camera.position.y += (targetCam.y-camera.position.y)*0.025;
+  camera.position.z += (targetCam.z-camera.position.z)*0.025;
+  
+  currentLookAt.lerp(targetLookAt, 0.025);
+  camera.lookAt(currentLookAt);
+
+  networkGroup.rotation.y += (targetRotY-networkGroup.rotation.y)*0.025;
+  
+  // Animate global array of all nuclei in the circuit
+  nuclei.forEach(nuc => { nuc.rotation.y += dt * 0.3; });
+
+  Object.values(labels).forEach(l => {
+    if(l && l.visible) l.lookAt(camera.position);
+  });
+
+  if(current===2){
+    ions.forEach(ion=>{
+      let targetR = 0.1;
+      
+      if (ion.userData.type === 'na') {
+        if (globalVm <= -55) targetR = 0.9; 
+        else if (globalVm >= 30) targetR = 0.1; 
+        else targetR = 0.9 - ((globalVm + 55) / 85) * 0.8; 
+      } else {
+        if (kchEl.textContent.includes('OPEN')) {
+          if (globalVm >= 30) targetR = 0.1; 
+          else if (globalVm <= -80) targetR = 0.9; 
+          else targetR = 0.1 + ((30 - globalVm) / 110) * 0.8; 
+        } else {
+          targetR = 0.1; 
+        }
+      }
+
+      ion.userData.currentRadius += (targetR - ion.userData.currentRadius) * 0.1;
+      ion.userData.theta += dt * (ion.userData.type==='na' ? 0.8 : -0.8);
+      
+      const r = ion.userData.currentRadius;
+      ion.position.set(ion.userData.axonX, Math.cos(ion.userData.theta) * r, Math.sin(ion.userData.theta) * r);
+    });
+  }
+
+  if(current===4 || current===5 || current===7){
+    vesicles.forEach(v=>{
+      v.userData.t += dt * 0.4; 
+      if(v.userData.t > 1) v.userData.t = 0;
+      
+      const x = 9.8 + v.userData.t * 2.2; 
+      const baseY = (current===7) ? activeRouteY : 0; 
+      
+      v.position.set(x, baseY + v.userData.yOff, v.userData.offset + Math.sin(t*4 + v.userData.offset)*0.1);
+      v.material.opacity = Math.sin(v.userData.t * Math.PI) * 2.5;
+    });
+
+    postIons.forEach(pIon => {
+      pIon.userData.t += dt * 0.5;
+      if(pIon.userData.t > 1) pIon.userData.t = 0;
+      
+      const baseY = (current===7) ? activeRouteY : 0;
+      const x = 12.2 + pIon.userData.t * 2.3;
+      const spread = Math.max(0.1, 1.0 - (pIon.userData.t * 1.5)); 
+      pIon.position.set(x, baseY + (pIon.userData.offsetY * spread), pIon.userData.offsetZ * spread);
+    });
+  }
+
+  if(current===3){
+    myelinSegs.forEach((m,i)=> m.material.opacity = 0.9);
+    nodeMarkers.forEach((n,i)=>{
+      const pulse = Math.sin(t*3 - i*1.2)*0.5+0.5;
+      n.material.emissive.setRGB(pulse*0.6,pulse*0.3,0);
+    });
+  }
+
+  // Obsidian Graph Background Rotation
+  if (obsidianRotationEnabled) {
+    obsidianGroup.rotation.y += dt * 0.02;
+    obsidianGroup.rotation.z += dt * 0.005;
+  }
+  
+  composer.render();
+}
+animate();
+</script>
+</body>
+</html>
